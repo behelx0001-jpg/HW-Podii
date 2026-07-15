@@ -1,0 +1,179 @@
+using System;
+
+namespace Task3
+{
+    class CreditCard
+    {
+        public string CardNumber { get; private set; }
+        public string OwnerFullName { get; private set; }
+        public DateTime ExpirationDate { get; private set; }
+        private string pin;
+        public double CreditLimit { get; private set; }
+        public double Balance { get; private set; }
+
+        public event EventHandler<double> BalanceReplenished;
+        public event EventHandler<double> MoneySpent;
+        public event EventHandler CreditUsageStarted;
+        public event EventHandler<double> TargetAmountReached;
+        public event EventHandler PinChanged;
+
+        public double TargetAmount { get; set; }
+        private bool creditUsageStarted = false;
+
+        public CreditCard(string cardNumber, string ownerFullName, DateTime expirationDate,
+            string pin, double creditLimit, double balance = 0, double targetAmount = 0)
+        {
+            CardNumber = cardNumber;
+            OwnerFullName = ownerFullName;
+            ExpirationDate = expirationDate;
+            this.pin = pin;
+            CreditLimit = creditLimit;
+            Balance = balance;
+            TargetAmount = targetAmount;
+        }
+
+        public bool CheckPin(string enteredPin)
+        {
+            return enteredPin == pin;
+        }
+
+        public void ChangePin(string oldPin, string newPin)
+        {
+            if (oldPin != pin)
+            {
+                Console.WriteLine("Невірний PIN");
+                return;
+            }
+
+            pin = newPin;
+            OnPinChanged();
+        }
+
+        public void Deposit(double amount)
+        {
+            if (amount <= 0)
+            {
+                Console.WriteLine("Сума поповнення має бути більшою за нуль");
+                return;
+            }
+
+            Balance += amount;
+            OnBalanceReplenished(amount);
+            CheckTargetAmount();
+        }
+
+        public void Withdraw(double amount)
+        {
+            if (amount <= 0)
+            {
+                Console.WriteLine("Сума витрати має бути більшою за нуль");
+                return;
+            }
+
+            double availableFunds = Balance + CreditLimit;
+            if (amount > availableFunds)
+            {
+                Console.WriteLine("Недостатньо коштів");
+                return;
+            }
+
+            bool willUseCreditMoney = Balance < amount;
+
+            Balance -= amount;
+            OnMoneySpent(amount);
+
+            if (willUseCreditMoney && !creditUsageStarted)
+            {
+                creditUsageStarted = true;
+                OnCreditUsageStarted();
+            }
+
+            CheckTargetAmount();
+        }
+
+        private void CheckTargetAmount()
+        {
+            if (TargetAmount > 0 && Balance >= TargetAmount)
+            {
+                OnTargetAmountReached(Balance);
+            }
+        }
+
+        protected virtual void OnBalanceReplenished(double amount)
+        {
+            BalanceReplenished?.Invoke(this, amount);
+        }
+
+        protected virtual void OnMoneySpent(double amount)
+        {
+            MoneySpent?.Invoke(this, amount);
+        }
+
+        protected virtual void OnCreditUsageStarted()
+        {
+            CreditUsageStarted?.Invoke(this, EventArgs.Empty);
+        }
+
+        protected virtual void OnTargetAmountReached(double amount)
+        {
+            TargetAmountReached?.Invoke(this, amount);
+        }
+
+        protected virtual void OnPinChanged()
+        {
+            PinChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    class Program
+    {
+        static void Card_BalanceReplenished(object sender, double amount)
+        {
+            Console.WriteLine("Рахунок поповнено на " + amount);
+        }
+
+        static void Card_MoneySpent(object sender, double amount)
+        {
+            Console.WriteLine("Витрачено " + amount + " грн з рахунку");
+        }
+
+        static void Card_CreditUsageStarted(object sender, EventArgs e)
+        {
+            Console.WriteLine("Розпочато використання кредитних коштів");
+        }
+
+        static void Card_TargetAmountReached(object sender, double amount)
+        {
+            Console.WriteLine("Досягнуто заданої суми грошей: " + amount);
+        }
+
+        static void Card_PinChanged(object sender, EventArgs e)
+        {
+            Console.WriteLine("PIN-код змінено");
+        }
+
+        static void Main(string[] args)
+        {
+            CreditCard card = new CreditCard(
+                "1234 5678 9012 3456",
+                "Іванов Іван Іванович",
+                new DateTime(2028, 12, 31),
+                "1234",
+                5000,
+                1000,
+                3000);
+
+            card.BalanceReplenished += Card_BalanceReplenished;
+            card.MoneySpent += Card_MoneySpent;
+            card.CreditUsageStarted += Card_CreditUsageStarted;
+            card.TargetAmountReached += Card_TargetAmountReached;
+            card.PinChanged += Card_PinChanged;
+
+            card.Deposit(2500);
+            card.Withdraw(4000);
+            card.ChangePin("1234", "4321");
+
+            Console.ReadKey();
+        }
+    }
+}
